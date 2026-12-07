@@ -43,16 +43,18 @@ function countReads(nodes) {
 	}];
 }
 
-// Counts how many elements the array search and splice methods may visit while
-// running `fn`, to detect a linear scan of the array for every node.
+// Counts how many elements the array search, splice and unshift methods may
+// visit while running `fn`, to detect a linear scan or shift of the array for
+// every node.
 //
 // @argument {Function} fn Function to run.
 //
-// @returns {Number} the summed length of every array searched or spliced.
+// @returns {Number} the summed length of every array searched, spliced or
+//          unshifted.
 function countScans(fn) {
 	var originals = {};
 	var scanned = 0;
-	["indexOf", "lastIndexOf", "includes", "splice"].forEach(function(name) {
+	["indexOf", "lastIndexOf", "includes", "splice", "unshift"].forEach(function(name) {
 		var original = Array.prototype[name];
 		if (typeof original !== "function") {
 			return;
@@ -197,6 +199,57 @@ describe("helpers", function() {
 
 		it("reports when the nodes are identical", function() {
 			assert.equal(compareDocumentPosition(span, span), 0);
+		});
+
+		// Parses `depth` nested divs around `<p></p><a></a>`, and returns the
+		// outermost div, the innermost div and the latter's two children.
+		function makeDeepDom(depth) {
+			var root = makeDom("<div>".repeat(depth) + "<p></p><a></a>")[0];
+			var parent = root;
+			while (parent.children[0].name === "div") {
+				parent = parent.children[0];
+			}
+			return {
+				root: root,
+				parent: parent,
+				first: parent.children[0],
+				second: parent.children[1]
+			};
+		}
+
+		it("reports the order of siblings below a deep chain of ancestors", function() {
+			var deep = makeDeepDom(2000);
+
+			assert.equal(compareDocumentPosition(deep.second, deep.first), 4);
+			assert.equal(compareDocumentPosition(deep.first, deep.second), 2);
+		});
+
+		it("reports containment across a deep chain of ancestors", function() {
+			var deep = makeDeepDom(2000);
+
+			assert.equal(compareDocumentPosition(deep.root, deep.first), 10);
+			assert.equal(compareDocumentPosition(deep.first, deep.root), 20);
+			assert.equal(compareDocumentPosition(deep.parent, deep.second), 10);
+			assert.equal(compareDocumentPosition(deep.second, deep.parent), 20);
+		});
+
+		it("reports nodes of separate deep documents as disconnected", function() {
+			var deep = makeDeepDom(2000);
+			var other = makeDeepDom(2000);
+
+			assert.equal(compareDocumentPosition(deep.first, other.first), 1);
+		});
+
+		it("does not shift the ancestor chains once per ancestor", function() {
+			var depth = 2000;
+			var deep = makeDeepDom(depth);
+			var position;
+			var scanned = countScans(function() {
+				position = compareDocumentPosition(deep.second, deep.first);
+			});
+
+			assert.equal(position, 4);
+			assert.ok(scanned < 10 * depth, "scanned " + scanned + " elements");
 		});
 	});
 
