@@ -1,5 +1,7 @@
 sudo: true
 language: node_js
 node_js:
+  - 9
   - 8
-
+script:
+  - ./node_modules/.bin/mocha --reporter spec test/tests/**.js
